@@ -15,6 +15,14 @@ SGPC, reading plans and streaks, and offline PWA support.
 
 **Live:** https://srigurugranthsahib.vercel.app/
 
+```bash
+git clone https://github.com/mithun-srinivasan/srigurugranthsahib.git
+cd srigurugranthsahib && npm install && npm run dev   # → http://localhost:3000
+```
+
+No account, no API keys, no database: scripture comes from BaniDB, the daily
+Hukamnama from SGPC, and everything personal stays in your browser.
+
 ## Contents
 
 - [How the whole product works](#how-the-whole-product-works)
@@ -24,50 +32,60 @@ SGPC, reading plans and streaks, and offline PWA support.
 - [Project structure](#project-structure)
 - [Routes](#routes)
 - [Testing](#testing)
+- [SGPC calendar releases](#sgpc-calendar-releases-no-code-change-years)
 - [Data sources and attribution](#data-sources-and-attribution)
 - [Current limitations](#current-limitations)
+- [Accessibility and performance notes](#accessibility-and-performance-notes)
 - [Contributing](#contributing)
 - [License](#license)
 
 ## How the whole product works
 
-### System architecture — build time vs runtime
+Three places do work: **the build** (pre-renders a hot set from BaniDB),
+**Vercel at request time** (ISR pages, Hukamnama, Shabad of the Day, search),
+and **your browser** (all personal data, the offline cache). There is no
+database and no account — nothing about you ever leaves your device.
 
-Most of the site is pre-rendered to static HTML at build time from BaniDB;
-only dynamic pieces (search, Hukamnama refresh, user data) touch the network
-at runtime.
+### System architecture
 
 ```mermaid
-flowchart TD
-    subgraph BUILD["Build time — npm run build"]
-        GEN["generateStaticParams<br/>51-Ang hot set + 8 banis (rest is on-demand ISR)"]
-        FETCH["fetchUpstream — BaniDB API<br/>20s timeout + 2 retries"]
-        MAP["mapVerse — normalize to VerseLine"]
-        HTML["68 static pages + on-demand Ang/print ISR"]
-        GEN --> FETCH --> MAP --> HTML
+flowchart LR
+    subgraph UP["Upstream sources"]
+        BANIDB[("BaniDB API<br/>scripture · search · banis")]
+        SGPCNET[("hs.sgpc.net<br/>daily Hukamnama + audio")]
     end
-    subgraph RUNTIME["Runtime — browser + Vercel"]
-        USER["Reader"]
-        STATIC["Static page shell"]
-        PREFS["ReaderPrefsProvider<br/>localStorage: sgs-reader-prefs"]
-        DATA["Progress · Bookmarks · Notes · Highlights<br/>localStorage providers"]
-        SEARCH["Search server action<br/>live BaniDB, no cache"]
-        HUKAM["Hukamnama server action<br/>hs.sgpc.net JSON + audio, BaniDB enrich, 6h cache"]
-        SW["Service worker<br/>offline cache + fallback"]
-        USER --> STATIC
-        STATIC --> PREFS
-        STATIC --> DATA
-        USER --> SEARCH
-        USER --> HUKAM
-        STATIC --> SW
+
+    subgraph BUILD["Build — npm run build"]
+        HOTSET["Hot set pre-rendered<br/>50 Angs + 8 Nitnem banis"]
     end
-    HTML --> STATIC
+
+    subgraph EDGE["Vercel — request time"]
+        ISR["Ang + print pages<br/>on-demand ISR, weekly revalidate"]
+        HUK["/hukamnama<br/>6 h cache"]
+        SOD["/shabad-of-day<br/>cached to IST midnight"]
+        SRCH["runSearch action<br/>1 try · 12 s · uncached"]
+        DATA["/data/sgpc-‹year›.json<br/>calendar releases"]
+    end
+
+    subgraph BROWSER["Your browser"]
+        UI["Reader UI"]
+        LS[("localStorage<br/>bookmarks · notes · highlights<br/>progress · prefs · reminders")]
+        SW[["Service worker<br/>shell + runtime caches"]]
+    end
+
+    BANIDB --> HOTSET & ISR & SRCH & SOD
+    SGPCNET --> HUK
+    BANIDB -. enrich / fallback .-> HUK
+    HOTSET --> UI
+    ISR & HUK & SOD & SRCH & DATA --> UI
+    UI <--> LS
+    UI <--> SW
 ```
 
 ### Verse rendering pipeline — one `VerseCard`
 
-Every verse flows through the same layers, each independently toggleable in
-Reader Settings:
+Every verse flows through the same layers, each toggleable in Reader
+Settings:
 
 ```mermaid
 flowchart LR
@@ -75,67 +93,128 @@ flowchart LR
     T --> TR["Translation<br/>en · pu · hi · es"]
     TR --> C["Commentary / Teeka<br/>SGPC English · Darpan · Faridkot"]
     C --> P["Pad-arth<br/>word-by-word meanings"]
-    P --> F["Footer actions<br/>copy · share PNG · highlight · note · bookmark"]
+    P --> F["Actions<br/>copy · share PNG · highlight · note · bookmark"]
 ```
 
-### Daily Hukamnama flow — sourced from hs.sgpc.net, forever
+### Daily Hukamnama — sourced from hs.sgpc.net, forever
 
 SGPC publishes each day's Hukamnama at Amrit Vela on `hs.sgpc.net` as
 embedded JSON (`#hukamnamaPdfData`: date, Ang, Gurmukhi, Punjabi, English)
-plus audio. The app parses that page as the single source of truth; BaniDB
-only enriches the verses when it carries the same Ang, and a BaniDB-only
-today/yesterday fallback covers the pre-dawn gap or an SGPC outage.
-Audio never depends on markup alone: the `<audio>` tags are parsed
-tolerantly, with date-derived filenames (`SGPCNET{DDMMYY}.mp3` /
-`katha{DDMMYY}.mp3`) as fallback — HEAD-verified on the BaniDB path — so
-the players survive SGPC markup changes and page outages.
+plus audio. That page is the single source of truth. BaniDB only enriches
+verses when it carries the same Ang, and covers the pre-dawn gap or an SGPC
+outage. Audio URLs are parsed tolerantly with date-derived filenames
+(`SGPCNET{DDMMYY}.mp3` / `katha{DDMMYY}.mp3`) as fallback, so the players
+survive markup changes. The card never throws.
 
 ```mermaid
 flowchart TD
-    SGPC["Fetch hs.sgpc.net<br/>browser headers, 6h cache"] --> PARSE{"Embedded JSON + audio parsed?"}
-    PARSE -- Yes --> ENRICH["Optional BaniDB enrich<br/>same Ang? use richer verses"]
-    ENRICH --> SHOW["Show Hukamnama<br/>text + audio, labelled with SGPC date"]
-    PARSE -- No --> TRY["Try BaniDB hukamnamas YYYY/M/D<br/>+ verify date-derived SGPC audio"]
-    TRY --> OK{"HTTP 200 with shabads?"}
-    OK -- Yes --> SHOW
-    OK -- No --> YEST["Try yesterday's date"]
-    YEST --> OK2{"HTTP 200 with shabads?"}
-    OK2 -- Yes --> SHOW
-    OK2 -- No --> FALLBACK["Show fallback card<br/>linking to hs.sgpc.net"]
+    SGPC["Fetch hs.sgpc.net<br/>browser-like headers · 6 h cache"] --> CF{"Cloudflare<br/>challenge page?"}
+    CF -- No --> PARSE{"Embedded JSON<br/>+ audio parsed?"}
+    CF -- Yes --> TRY
+    PARSE -- Yes --> ENRICH["BaniDB enrich<br/>same Ang → richer verses"]
+    ENRICH --> SHOW["Show Hukamnama<br/>text + audio, SGPC date"]
+    PARSE -- No --> TRY["BaniDB hukamnamas/Y/M/D<br/>today, then yesterday (IST)"]
+    TRY -- Found --> SHOW
+    TRY -- Nothing --> FALLBACK["Fallback card<br/>link to hs.sgpc.net"]
 ```
 
-### Offline flow — installed PWA without network
+### Search — live first, never a fake "no results"
+
+`searchGurbani` **throws** on any upstream failure, so "No results" only
+ever means BaniDB genuinely found nothing.
 
 ```mermaid
 flowchart TD
-    NAV["Navigate to a route"] --> HIT{"In service-worker cache?"}
-    HIT -- Yes, online --> NET["Network-first: fresh HTML, re-cache"]
-    HIT -- No, online --> NET
-    NET -- Success --> SHOW["Render page"]
-    NET -- Offline failure --> CACHED{"Cached copy exists?"}
-    CACHED -- Yes --> SHOW
-    CACHED -- No --> HOME["Fall back to cached home page"]
+    Q["Query<br/>Gurmukhi · Roman → Gurmukhi · English"] --> ON{"navigator.onLine?"}
+    ON -- No --> OFF["Search on-device index<br/>of Angs you've visited"]
+    ON -- Yes --> LIVE["runSearch → BaniDB<br/>one attempt, 12 s abort"]
+    LIVE -- "200 + matches" --> RES["Results → /ang/N#verse"]
+    LIVE -- "200, no matches" --> NONE["No results<br/>(spelling hint)"]
+    LIVE -- "error · timeout · 15 s client cap" --> OFF
+    OFF --> RESO["Results labelled “offline”"]
 ```
 
-Two caches: `sggs-reader-vN-shell` holds the precached entry pages and is
-never trimmed; `sggs-reader-vN-runtime` holds everything visited and keeps
-the newest 100 entries. Keeping them apart is what guarantees the offline
-home fallback still exists after a long browsing session.
+### Your data — how a bookmark is saved
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as You
+    participant P as Provider (Bookmarks…)
+    participant S as lib/persist.ts
+    participant L as localStorage
+    Note over S,L: On mount: read key__v1, else the pre-v1 bare key
+    U->>P: Save bookmark
+    P->>S: setData(next)
+    S->>S: start 500 ms debounce timer
+    alt timer fires
+        S->>L: write sgs-reader-bookmarks__v1
+    else tab hidden / page closing first
+        S->>L: flush (only slices with a pending timer)
+    end
+    Note over U,L: Back up all → one JSON file · Restore → write keys, reload<br/>Device sync → same JSON over encrypted WebRTC
+```
+
+Flushing only *pending* slices matters: rewriting idle ones on `pagehide`
+would overwrite a backup restore in the instant before its reload.
+
+### Nanakshahi calendar — no-code yearly releases
+
+```mermaid
+flowchart LR
+    D["Viewed date"] --> Y["resolveNanakshahiYear<br/>Chet 1 ≈ 14 March"]
+    Y --> B["Paint bundled Samvat 558<br/>instantly"]
+    B --> C{"localStorage<br/>cache for year?"}
+    C -- Yes --> CU["Use cache"]
+    C -- No --> N
+    CU --> N["Fetch /data/sgpc-‹year›.json"]
+    N -- Valid --> UP["Upgrade + cache"]
+    N -- Missing --> FB["Stay on 558 tables<br/>flagged as fallback"]
+```
+
+### Offline — installed PWA without network
+
+```mermaid
+flowchart TD
+    R["Request from the app"] --> K{"What kind?"}
+    K -- Page navigation --> NF["Network first"]
+    NF -- Online --> RC["Serve + store in runtime cache"]
+    NF -- Offline --> HAS{"Cached copy?"}
+    HAS -- Yes --> SERVE["Serve cached page"]
+    HAS -- No --> HOME["Cached home page<br/>(shell cache, never evicted)"]
+    K -- "/_next/static JS · CSS" --> CF["Cache first<br/>content-hashed, immutable"]
+    K -- "Images · fonts · /data/*.json" --> SWR["Stale-while-revalidate"]
+    K -- "Cross-origin (BaniDB, SGPC)" --> PASS["Untouched — never cached"]
+```
+
+Two caches: `sggs-reader-vN-shell` holds the precached entry pages
+(`/`, `/search`, `/bookmarks`, `/ang/1`, `/learn`, `/nitnem`, `/calendar`)
+and is never trimmed; `sggs-reader-vN-runtime` holds everything visited,
+keeps the newest 100 entries, and never stores a failed response.
 
 ### Reader journey map
 
 ```mermaid
 flowchart TD
-    HOME["Home — Hukamnama · Nitnem · Journey · Gurpurabs · Raags"] --> ANG["Ang reader /ang/N<br/>swipe · continuous · focus · memorise"]
-    HOME --> NITNEM["Nitnem /nitnem<br/>Japji · Jaap · Anand · Rehras · Sohila"]
-    HOME --> SEARCH["Search"]
-    HOME --> LEARN["Learn — chart + quiz"]
-    HOME --> MARKS["Bookmarks"]
-    ANG --> PRINT["Print / PDF + .txt"]
-    SEARCH --> ANG
-    MARKS --> ANG
-    MARKS --> NITNEM
+    subgraph HOME["Home /"]
+        TODAY["Today<br/>Hukamnama · Shabad of the Day"]
+        PRACTICE["Your practice<br/>Nitnem · journey · heatmap · Go to Ang"]
+        EXPLORE["Explore the Granth<br/>verse · Gurpurabs · Learn · ਤਤਕਰਾ"]
+    end
+    TODAY --> ANG["Ang reader /ang/N<br/>swipe · continuous · focus · memorise"]
+    PRACTICE --> ANG
+    PRACTICE --> NITNEM["Nitnem /nitnem/‹bani›"]
+    EXPLORE --> ANG
+    EXPLORE --> CAL["Calendar /calendar"]
+    EXPLORE --> LEARN["Learn /learn"]
+    CAL --> ANG
+    ANG --> PRINT["Print / PDF /ang/N/print"]
+    SEARCH["Search /search  (s)"] --> ANG
+    MARKS["Bookmarks /bookmarks  (b)<br/>backup · restore"] --> ANG
+    MARKS --> SYNC["Device sync /sync"]
 ```
+
+Keys in brackets are global shortcuts; press `?` anywhere for the full list.
 
 ## Features
 
@@ -482,8 +561,8 @@ terms before deploying publicly.
   are browser-local with no account or cloud — use “Back up all” on the
   bookmarks page to export all six slices to one JSON file, restore it after
   clearing browser data, or move it directly between devices at `/sync`.
-- Search depends on the BaniDB service and network availability; offline it
-  falls back to Angs you have already read.
+- Search depends on BaniDB. When it is down, slow (>12 s) or you are
+  offline, results come from Angs you have already read, labelled offline.
 - Reminders fire when the app is opened (no push server by design) — install
   the PWA and allow notifications for the best results.
 - Hot-set Ang/bani data is fetched at build time and refreshed weekly —
@@ -491,7 +570,9 @@ terms before deploying publicly.
 - Lunar-origin Gurpurabs move every Gregorian year, so each new Nanakshahi
   year needs its own `public/data/sgpc-<year>.json` (see above).
 
-## Contrast ratios (item 23)
+## Accessibility and performance notes
+
+### Colour contrast
 
 All text tokens meet WCAG 2.1 AA (≥4.5:1) against their theme backgrounds.
 The `--accent` buttons use white text so the dark-theme accent reaches ≥4.5:1
@@ -512,14 +593,10 @@ all status banners use theme tokens (`--accent`, `--text-muted`, etc.).
 | Dark  | `#78350F` | `#FFFFFF` | ≈6.6:1 |
 | Sepia | `#78350F` | `#FFFFFF` | ≈6.6:1 |
 
-**Before:** `--text-faint`/`--text-muted` were lighter gray values that fell
-below 4.5:1 on some themes; status banners used hard-coded
-`text-green-400`/`text-red-400` which broke theming.
+Keep it that way: new text uses these tokens, never hard-coded greys or
+Tailwind palette colours, so every theme stays at AA.
 
-**After:** All faint/muted tokens raised to meet 4.5:1; all banners use
-theme tokens so they re-theme instantly with light/dark/sepia.
-
-## React Profiler note (item 18)
+### Re-renders: one verse at a time
 
 Bookmarks, Highlights, and Notes were converted from React Context providers
 that caused full-tree re-renders on every change, to `useSyncExternalStore`

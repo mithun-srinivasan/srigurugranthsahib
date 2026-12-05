@@ -129,7 +129,7 @@ it*. Follow all ten rules on every change.
   `fetchPriority="high"` — do not revert to lazy. Prefer AVIF/WebP at ≤85
   quality if replacing the asset (Next allows 75 by default — keep custom
   qualities out of the config unless the asset truly needs them).
-- Build pre-renders a small hot set (~51 Angs + 5 banis; all other Angs
+- Build pre-renders a small hot set (50 Angs + 8 Nitnem banis; all other Angs
   and all print pages are on-demand ISR with weekly `revalidate`) with live
   BaniDB fetches: keep `fetchUpstream` timeouts/retries bounded and
   `staticPageGenerationTimeout` at 120 s. Hot-set ISR is the storage fix —
