@@ -5,11 +5,18 @@
  *
  * Sections rendered (top to bottom):
  *   1. Pinned glass header — logo, fullscreen toggle, search, bookmarks, theme
- *   2. Hero — Mool Mantar, app title, Resume / Random Ang buttons
- *   3. Quick Ang navigation — slider (1–1430), quick-jump markers, number input
- *   4. Sacred Wisdom — a rotating selection of famous verses with "Read in Context" links
- *   5. 31 Raags & Major Sections — a grid of link cards to every Raag's starting Ang
+ *   2. Hero — Mool Mantar, app title, Resume / Random Ang / Search
+ *   3. "Today" — Hukamnama, Shabad of the Day
+ *   4. "Your practice" — Nitnem, Reading journey, Heatmap, Go to Ang
+ *      (2-column grid from lg up; pairs are read together)
+ *   5. "Explore the Granth" — featured verse (unboxed), Gurpurabs, Learn,
+ *      and the ਤਤਕਰਾ: every Raag/section as a printed-style index row
+ *      (name, dotted leader, starting Ang)
  *   6. Footer
+ *
+ * The three groups follow the order of a reader's day, replacing one long
+ * column of identical cards. Group wrappers are <div role="group">, not
+ * <section>: specs locate cards via `locator("section", { has: … })`.
  *
  * Data read on mount:
  *   - `sggs_last_ang` from localStorage → "Resume Ang N" button text
@@ -264,8 +271,7 @@ export default function HomePage() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-4xl px-5 py-12 sm:px-8 sm:py-16 space-y-16 animate-in fade-in duration-300">
-
+        <main className="mx-auto max-w-4xl px-5 py-12 sm:px-8 sm:py-16 space-y-20 animate-in fade-in duration-300">
           {/* -------------------------------------------------------------- */}
           {/* Hero Section                                                     */}
           {/* -------------------------------------------------------------- */}
@@ -317,31 +323,26 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* -------------------------------------------------------------- */}
-          {/* Daily Hukamnama — sourced from the official SGPC website        */}
-          {/* -------------------------------------------------------------- */}
-          <HukamnamaCard />
+          <div role="group" aria-labelledby="home-today" className="space-y-8">
+            <h2 id="home-today" className="flex items-baseline gap-3 border-b border-[var(--border)] pb-3 text-2xl font-bold tracking-tight text-[var(--text)]">
+              Today
+              <span lang="pa" className="font-gurmukhi text-base font-medium text-[var(--accent)]">ਅੱਜ</span>
+            </h2>
+            <HukamnamaCard />
+            <ShabadOfDayCard />
+          </div>
 
-          {/* -------------------------------------------------------------- */}
-          {/* Shabad of the Day — deterministic by date, same for everyone     */}
-          {/* -------------------------------------------------------------- */}
-          <ShabadOfDayCard />
-
-          {/* -------------------------------------------------------------- */}
-          {/* Daily Nitnem — the five daily prayers                           */}
-          {/* -------------------------------------------------------------- */}
-          <NitnemCard />
-
-          {/* -------------------------------------------------------------- */}
-          {/* Reading journey — progress, streak, history, Sehaj Paath plan   */}
-          {/* -------------------------------------------------------------- */}
-          <ReadingJourney />
-
-          {/* -------------------------------------------------------------- */}
-          {/* Reading heatmap — 20-week activity grid from visit history      */}
-          {/* -------------------------------------------------------------- */}
-          <ReadingHeatmap />
-
+          <div role="group" aria-labelledby="home-practice" className="space-y-8">
+            <h2 id="home-practice" className="flex items-baseline gap-3 border-b border-[var(--border)] pb-3 text-2xl font-bold tracking-tight text-[var(--text)]">
+              Your practice
+              <span lang="pa" className="font-gurmukhi text-base font-medium text-[var(--accent)]">ਨਿਤਨੇਮ ਤੇ ਪਾਠ</span>
+            </h2>
+            {/* Paired on wide screens: each pair is read together. */}
+            <div className="grid items-start gap-8 lg:grid-cols-2">
+              <NitnemCard />
+              <ReadingJourney />
+              <ReadingHeatmap />
+              <div>
           {/* -------------------------------------------------------------- */}
           {/* Quick Ang Navigation — slider + quick-jump markers + number input */}
           {/* -------------------------------------------------------------- */}
@@ -459,12 +460,21 @@ export default function HomePage() {
             </div>
           </section>
 
+              </div>
+            </div>
+          </div>
+
+          <div role="group" aria-labelledby="home-explore" className="space-y-8">
+            <h2 id="home-explore" className="flex items-baseline gap-3 border-b border-[var(--border)] pb-3 text-2xl font-bold tracking-tight text-[var(--text)]">
+              Explore the Granth
+              <span lang="pa" className="font-gurmukhi text-base font-medium text-[var(--accent)]">ਗ੍ਰੰਥ</span>
+            </h2>
           {/* -------------------------------------------------------------- */}
           {/* Sacred Wisdom — rotating featured verse display                    */}
           {/* -------------------------------------------------------------- */}
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-md p-6 sm:p-8 text-center space-y-5 shadow-[var(--shadow-subtle)]">
+          <section className="text-center space-y-5 py-4">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
-              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)]">
                 <Sparkles size={14} />
                 <span>{currentVerse.title}</span>
               </div>
@@ -483,13 +493,13 @@ export default function HomePage() {
 
             {/* The verse content, fading briefly during rotation */}
             <div className={`space-y-3 max-w-2xl mx-auto transition-opacity duration-150 ${isRotating ? "opacity-30" : "opacity-100"}`}>
-              <p className="font-gurmukhi text-xl sm:text-2xl leading-relaxed text-[var(--text)] font-semibold">
+              <p className="font-gurmukhi text-2xl sm:text-4xl leading-relaxed sm:leading-[1.5] text-[var(--text)] font-semibold">
                 {currentVerse.gurmukhi}
               </p>
-              <p className="text-xs italic text-[var(--text-muted)]">
+              <p className="text-sm italic text-[var(--text-muted)]">
                 {currentVerse.transliteration}
               </p>
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
                 {currentVerse.translation}
               </p>
               {currentVerse.writer && (
@@ -510,15 +520,11 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* -------------------------------------------------------------- */}
-          {/* Upcoming Gurpurabs — Nanakshahi holy-day calendar                */}
-          {/* -------------------------------------------------------------- */}
-          <GurpurabCalendar />
-
+            <GurpurabCalendar />
           {/* -------------------------------------------------------------- */}
           {/* Learn Gurmukhi CTA                                              */}
           {/* -------------------------------------------------------------- */}
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-md p-6 sm:p-8 shadow-[var(--shadow-subtle)]">
+          <section className="border-y border-[var(--border)] py-6">
             <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
               <div className="flex items-start gap-3">
                 <GraduationCap size={24} className="mt-0.5 shrink-0 text-[var(--accent)]" />
@@ -541,34 +547,41 @@ export default function HomePage() {
           </section>
 
           {/* -------------------------------------------------------------- */}
-          {/* Canonical Raags & Major Sections — link card grid                 */}
+          {/* Tatkara — the Granth's own index of Raags, set like a printed     */}
+          {/* table of contents: name, dotted leader, Ang as the page number.  */}
           {/* -------------------------------------------------------------- */}
-          <section className="space-y-6">
-            <div className="text-center space-y-1">
-              <h3 className="text-lg font-bold text-[var(--text)]">{TOTAL_CANONICAL_SECTIONS} Canonical Raags &amp; Major Sections</h3>
-              <p className="text-xs text-[var(--text-muted)]">Jump directly to the starting Ang of any major section.</p>
+          <section aria-labelledby="tatkara-title" className="space-y-5">
+            <div className="flex items-baseline justify-between gap-4">
+              <h3 id="tatkara-title" className="text-lg font-bold text-[var(--text)]">
+                <span lang="pa" className="font-gurmukhi">ਤਤਕਰਾ</span>
+                <span className="ml-2 text-sm font-medium text-[var(--text-muted)]">
+                  {TOTAL_CANONICAL_SECTIONS} Raags &amp; sections
+                </span>
+              </h3>
+              <span className="hidden text-xs text-[var(--text-faint)] sm:inline">Ang</span>
             </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+            <ol className="grid gap-x-10 sm:grid-cols-2">
               {RAAG_SECTIONS.map((r) => (
-                <Link
-                  key={r.name + r.ang}
-                  href={`/ang/${r.ang}`}
-                  className="group flex flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-md p-4 transition hover:border-[var(--accent)] hover:bg-[var(--surface-hover)] active:scale-[0.97]"
-                >
-                  <div>
-                    <span className="text-[10px] font-bold text-[var(--accent)]">Ang {r.ang}</span>
-                    <h4 className="text-xs font-bold text-[var(--text)] group-hover:text-[var(--accent)] transition">
-                      {r.name}
-                    </h4>
-                  </div>
-                  <p className="mt-2 font-gurmukhi text-xs text-[var(--text-muted)] truncate">
-                    {r.gurmukhi}
-                  </p>
-                </Link>
+                <li key={r.name + r.ang}>
+                  <Link
+                    href={`/ang/${r.ang}`}
+                    className="group flex min-h-[44px] items-baseline gap-2 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                  >
+                    <span lang="pa" className="font-gurmukhi text-base text-[var(--text)] transition group-hover:text-[var(--accent)]">
+                      {r.gurmukhi}
+                    </span>
+                    <span className="truncate text-xs text-[var(--text-muted)]">{r.name}</span>
+                    <span aria-hidden className="min-w-4 flex-1 translate-y-[-3px] border-b border-dotted border-[var(--border)]" />
+                    <span className="text-sm font-semibold tabular-nums text-[var(--text-secondary)] transition group-hover:text-[var(--accent)]">
+                      {r.ang}
+                    </span>
+                  </Link>
+                </li>
               ))}
-            </div>
+            </ol>
           </section>
+          </div>
+
         </main>
 
         {/* Footer — Fateh, app name, source link, author credit */}

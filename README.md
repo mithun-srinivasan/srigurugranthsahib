@@ -204,7 +204,12 @@ multiple-choice quiz with score and streak tracking.
 
 - Upcoming Gurpurabs (Nanakshahi) — each card links to that event's **verified
   own Bani** and shows the destination Ang chip.
-- Resume / random Ang, quick-jump slider, 31-Raag index, featured verses.
+- The page reads in the order of the day: **Today** (Hukamnama, Shabad of
+  the Day) → **Your practice** (Nitnem, reading journey, heatmap, Go to Ang —
+  paired side by side on wide screens) → **Explore the Granth** (featured
+  verse, Gurpurabs, Learn, and the **ਤਤਕਰਾ** — a printed-style index of every
+  Raag and major section with its starting Ang).
+- Resume / random Ang and Search Gurbani in the hero.
 
 ### Search, bookmarks, shortcuts, PWA
 
