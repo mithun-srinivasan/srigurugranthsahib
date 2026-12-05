@@ -508,20 +508,17 @@ export async function getShabadOfDay(): Promise<DailyShabad | null> {
 /**
  * Returns the same shabad for everyone on a given calendar date —
  * deterministic by date, not random. Derives an Ang number from the day of
- * year (stable across time zones because it uses the local date) and fetches
- * that Ang's verses via `getAng`. This runs in a server component / route
- * handler, so the result is in the HTML on first paint.
+ * year of `d`'s **IST** date (the server runs in UTC; IST keeps the change at
+ * Indian midnight, not 05:30) and fetches that Ang's verses via `getAng`.
  *
- * @param d the local date (defaults to now)
+ * @param d the instant to resolve (defaults to now); its IST date is used
  * @returns the DailyShabad for that date, or null on fetch failure
  */
 export async function getDeterministicShabadOfDay(d: Date = new Date()): Promise<DailyShabad | null> {
-  // Day of year (1-366), computed from the local date so all viewers see the
-  // same shabad on the same calendar day regardless of time zone.
-  const start = new Date(d.getFullYear(), 0, 0);
-  const diff = d.getTime() - start.getTime();
-  const oneDay = 1000 * 60 * 60 * 24;
-  const dayOfYear = Math.floor(diff / oneDay);
+  // Day of year (1-366) on the IST date: Vercel runs in UTC, which would flip
+  // the shabad at 05:30 IST — mid Amrit Vela, the app's busiest hour.
+  const { y, m, d: day } = istTodayParts(d);
+  const dayOfYear = Math.round((Date.UTC(y, m - 1, day) - Date.UTC(y, 0, 0)) / 86_400_000);
 
   // Map deterministically onto the valid Ang range.
   const ang = ((dayOfYear - 1) % MAX_ANG) + 1;
@@ -552,35 +549,37 @@ export async function getDeterministicShabadOfDay(d: Date = new Date()): Promise
  *
  * @param term the search query (Gurmukhi or English)
  * @param lang which side of the text to match (`pa` → Gurmukhi, `en` → English)
- * @returns up to 40 matching verses, or an empty array on failure
+ * Throws on upstream failure (rather than returning `[]`) so the search page
+ * can tell "BaniDB is down" from "no matches" and fall back to the offline
+ * index. One attempt, 12 s cap: the page gives up at 15 s, so retries would
+ * only burn function time after the user has moved on.
+ *
+ * @returns up to 40 matching verses; `[]` means a genuine no-match
  */
 export async function searchGurbani(term: string, lang: "pa" | "en" = "pa"): Promise<SearchResult[]> {
   const trimmed = term.trim();
   if (!trimmed) return []; // empty query → no results, no network call
 
-  try {
-    const searchType = lang === "en" ? 3 : 2;
-    const res = await fetchUpstream(
-      `${BANIDB_BASE}/search/${encodeURIComponent(trimmed)}?searchtype=${searchType}&source=G&results=40`,
-      {
-        cache: "no-store", // always hit the live API — data is dynamic
-      }
-    );
-    if (!res.ok) return [];
+  const searchType = lang === "en" ? 3 : 2;
+  const res = await fetch(
+    `${BANIDB_BASE}/search/${encodeURIComponent(trimmed)}?searchtype=${searchType}&source=G&results=40`,
+    { cache: "no-store", signal: AbortSignal.timeout(12_000) }
+  );
+  if (!res.ok) throw new Error(`BaniDB search ${res.status}`);
 
-    const data = await res.json();
-    const rows: BaniDbVerseRaw[] = data?.verses ?? data?.page ?? [];
+  const data = await res.json();
+  const rows: BaniDbVerseRaw[] = data?.verses ?? data?.page ?? [];
 
-    // Keep the list focused: cap at 40 and only surface the fields we render.
-    return rows.slice(0, 40).map((raw, i) => ({
+  // A result without an Ang can't be linked — never default it to Ang 1.
+  return rows
+    .filter((raw) => raw.pageNo)
+    .slice(0, 40)
+    .map((raw) => ({
       verseId: String(raw.verseId ?? raw.id ?? ""),
-      angNumber: raw.pageNo ?? 1,
+      angNumber: raw.pageNo as number,
       gurmukhi: raw.verse?.unicode ?? "",
       translation: raw.translation?.en?.bdb ?? undefined,
     }));
-  } catch {
-    return []; // fail soft — a broken search must not break the page
-  }
 }
 
 /**

@@ -92,9 +92,15 @@ it*. Follow all ten rules on every change.
 - Six browser-local slices, no sync: `sgs-reader-bookmarks`,
   `sgs-reader-notes`, `sgs-reader-highlights`, `sgs-reader-progress`,
   `sgs-reader-prefs`, `sgs-reader-notif-prefs`
-  (+ `sgs-reader-last-backup`, `sggs-sgpc-*` cache, `sggs-hukamnama-cache`,
+  (+ `sggs-reader-last-backup`, `sggs-sgpc-*` cache, `sggs-hukamnama-cache`,
   `sgs-reader-offline-index`, `sgs-reader-recent-searches` — re-derivable
   caches, deliberately excluded from backups).
+- `lib/persist.ts` writes slices to `<key>__v1` and falls back to the bare
+  pre-v1 key on read — keep that fallback (and the matching one in the
+  `app/layout.tsx` theme-init script). `sgs-reader-notif-prefs` stays
+  unversioned (`lib/notifications.ts` reads it raw); `restoreBackup` must
+  write it bare. The `pagehide` flush writes **only slices with a pending
+  timer** — flushing idle slices clobbers a restore right before its reload.
 - Full backup/restore lives in `lib/backup.ts` (one timestamped JSON, strict
   envelope validation). Restoring writes keys then **reloads the page** so
   all providers rehydrate — providers hydrate once on mount by design.
@@ -107,6 +113,10 @@ it*. Follow all ten rules on every change.
 
 - `public/sw.js`: bump `CACHE` (`sggs-reader-vN`) on **every** worker change
   or clients keep the old worker. Keep `/calendar` in `SHELL_URLS`.
+- Two caches: `-shell` (precached `SHELL_URLS`, never trimmed) and
+  `-runtime` (everything else, newest 100 kept). Never put runtime entries
+  in the shell cache — the cap would evict the offline home fallback. Never
+  cache non-`ok` responses.
 - Same-origin `/data/*.json` uses stale-while-revalidate so year calendars
   work offline after one visit. Never cache cross-origin (BaniDB/SGPC) —
   upstream freshness + opaque-response risks.
@@ -125,6 +135,10 @@ it*. Follow all ten rules on every change.
   `staticPageGenerationTimeout` at 120 s. Hot-set ISR is the storage fix —
   do not restore full-Ang `generateStaticParams` without checking Vercel
   Deployment Storage (10 GB Hobby limit).
+- `searchGurbani` is single-attempt with a 12 s abort and **throws** on
+  failure — the search page's offline fallback depends on it. Returning `[]`
+  on error turns outages into a fake "no results". Shabad of the Day uses
+  the IST date (`istTodayParts`), never the UTC server clock.
 - New images: `next/image` with `sizes`; new audio: `preload="none"`.
 - Share-card canvas (`VerseCard`): must fit any verse length — word-wrap
   every block, auto-fit fonts roomy-first, ellipsis only as a last resort.

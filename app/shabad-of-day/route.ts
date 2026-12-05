@@ -14,11 +14,13 @@
 
 import { getDeterministicShabadOfDay } from "@/lib/data";
 
-// Cache until the end of the local day so the shabad is stable all day.
+// Cache until the next IST midnight (IST = UTC+5:30, no DST) to match
+// getDeterministicShabadOfDay's IST day boundary.
 function endOfDaySeconds(): number {
-  const now = new Date();
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  return Math.max(1, Math.floor((end.getTime() - now.getTime()) / 1000));
+  const DAY = 86_400;
+  const IST_OFFSET = 19_800;
+  const istNow = Math.floor(Date.now() / 1000) + IST_OFFSET;
+  return Math.max(1, DAY - (istNow % DAY));
 }
 
 export async function GET(): Promise<Response> {
@@ -30,7 +32,7 @@ export async function GET(): Promise<Response> {
 
     return Response.json(shabad, {
       headers: {
-        "Cache-Control": `public, s-maxage=${endOfDaySeconds()}, stale-while-revalidate=${endOfDaySeconds()}`,
+        "Cache-Control": `public, s-maxage=${endOfDaySeconds()}, stale-while-revalidate=60`,
       },
     });
   } catch {

@@ -280,8 +280,14 @@ export default function CalendarPage() {
                       href={`/ang/${g.ang}`}
                       title={`${g.name} — read Ang ${g.ang}`}
                       aria-label={`${g.name} — read Ang ${g.ang}`}
-                      className="block min-h-[24px] min-w-[24px] h-6 w-6 rounded-full flex items-center justify-center bg-[var(--accent)] transition hover:scale-125"
-                    />
+                      className="flex min-h-[24px] min-w-[24px] max-w-full items-center justify-center rounded-md sm:bg-[var(--accent-light)] sm:px-1 sm:py-0.5 text-[9px] font-bold leading-tight text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                    >
+                      {/* Cells are ~48 px on phones: a dot there, the event kind from sm up. */}
+                      <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-[var(--accent)] sm:hidden" />
+                      <span aria-hidden className="hidden truncate sm:block">
+                        {g.name.split(" — ")[0]}
+                      </span>
+                    </Link>
                   ))}
                 </div>
               </div>
@@ -291,8 +297,8 @@ export default function CalendarPage() {
 
         {/* This month's events, listed with links */}
         <div className="mt-8">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-[var(--text-faint)]">
-            This month
+          <h3 className="text-sm font-semibold text-[var(--text-muted)]">
+            Gurpurabs this month
           </h3>
           {monthEvents.length === 0 ? (
             <p className="mt-2 text-xs text-[var(--text-muted)]">No Gurpurabs this month.</p>

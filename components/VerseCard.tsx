@@ -466,12 +466,17 @@ export default function VerseCard({
       )}
 
       {/* Verse Metadata & Actions */}
-      <div className="mt-5 flex items-center justify-between pt-1 text-xs">
-        {/* Writer and line number (left-aligned, subdued text) */}
-        <div className="flex items-center gap-2 text-[11px] text-[var(--text-faint)]">
-          {line.writer && <span className="font-medium">{line.writer}</span>}
-          {line.writer && <span>·</span>}
-          <span>Line {line.lineNumberOnAng}</span>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-y-1 pt-1 text-xs">
+        {/* Row wraps on phones: the writer name shares it with five action
+            buttons and used to squeeze into a 3-line stack. */}
+        <div className="flex min-w-0 items-center gap-2 whitespace-nowrap text-[11px] text-[var(--text-faint)]">
+          {line.writer && (
+            <span className="truncate font-medium" title={line.writer}>
+              {line.writer}
+            </span>
+          )}
+          {line.writer && <span aria-hidden>·</span>}
+          <span className="shrink-0">Line {line.lineNumberOnAng}</span>
         </div>
 
         {/* Action buttons — low-contrast by default; revealed on verse hover */}
