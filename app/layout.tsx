@@ -88,7 +88,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className="theme-light" suppressHydrationWarning>
       <head>
-        {/* Inline theme init: reads sgs-reader-prefs__v1 before first paint
+        {/* Inline theme init: reads sgs-reader-prefs__v1 (or the pre-v1 bare key) before first paint
             so the user's theme, focus mode, accent, and OLED settings are
             applied immediately — no flash of the default light theme. */}
         <script
@@ -97,7 +97,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             __html: `
               (function(){
                 try {
-                  var raw = localStorage.getItem('sgs-reader-prefs__v1');
+                  var raw = localStorage.getItem('sgs-reader-prefs__v1') || localStorage.getItem('sgs-reader-prefs');
                   if (!raw) return;
                   var prefs = JSON.parse(raw);
                   if (!prefs || typeof prefs !== 'object') return;

@@ -105,7 +105,9 @@ function hydrateSlice<T>(config: PersistSliceConfig<T>): T {
   if (state.hydrated) return state.data;
 
   try {
-    const raw = localStorage.getItem(versionedKey(config.key));
+    // Pre-__v1 users still hold data under the bare key; read it so it isn't "lost".
+    const raw =
+      localStorage.getItem(versionedKey(config.key)) ?? localStorage.getItem(config.key);
     if (raw !== null) {
       const parsed = JSON.parse(raw);
       const result = config.validator(parsed);
@@ -173,10 +175,11 @@ function registerFlushHandlers(): void {
 
   const flushAll = () => {
     for (const [, state] of sliceRegistry) {
-      if (state.timer) {
-        clearTimeout(state.timer);
-        state.timer = null;
-      }
+      // Only flush pending writes: rewriting idle slices would clobber keys a
+      // backup restore just wrote, right before its reload.
+      if (!state.timer) continue;
+      clearTimeout(state.timer);
+      state.timer = null;
       try {
         localStorage.setItem(state.vKey, JSON.stringify(state.ref));
         state.quotaError = null;

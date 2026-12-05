@@ -15,6 +15,9 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "h", description: "Go to the Home page" },
   { keys: "b", description: "Open Saved Bookmarks" },
   { keys: "s", description: "Open Gurbani Search" },
+  { keys: "n", description: "Open Nitnem" },
+  { keys: "c", description: "Open the Nanakshahi calendar" },
+  { keys: "r", description: "Open a random Ang (Vak)" },
   { keys: "f", description: "Toggle fullscreen (reader)" },
   { keys: "Esc", description: "Close menus & fullscreen" },
 ];

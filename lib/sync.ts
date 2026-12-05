@@ -196,6 +196,7 @@ export function receiveBackupOverChannel(
   return new Promise((resolve, reject) => {
     let expected = -1;
     const parts: string[] = [];
+    let received = 0;
     const fail = (msg: string) => {
       channel.onmessage = null;
       reject(new Error(msg));
@@ -216,10 +217,11 @@ export function receiveBackupOverChannel(
           fail("Transfer started out of order — please retry.");
           return;
         }
+        if (parts[msg.i] === undefined) received++;
         parts[msg.i] = msg.d;
-        onProgress?.(parts.filter(Boolean).length, expected);
+        onProgress?.(received, expected);
       } else if (msg.t === "end") {
-        if (expected < 0 || parts.filter(Boolean).length !== expected) {
+        if (expected < 0 || received !== expected) {
           fail("Transfer ended early — please retry.");
           return;
         }

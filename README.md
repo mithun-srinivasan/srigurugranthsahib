@@ -4,7 +4,7 @@
 [![React](https://img.shields.io/badge/React-19-61dafb)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4-38bdf8)](https://tailwindcss.com/)
-[![Tests](https://img.shields.io/badge/Playwright-36_tests-brightgreen)](https://playwright.dev/)
+[![Tests](https://img.shields.io/badge/Playwright-39_tests-brightgreen)](https://playwright.dev/)
 [![CI](https://github.com/mithun-srinivasan/srigurugranthsahib/actions/workflows/ci.yml/badge.svg)](https://github.com/mithun-srinivasan/srigurugranthsahib/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-amber)](./LICENSE)
 
@@ -117,6 +117,11 @@ flowchart TD
     CACHED -- No --> HOME["Fall back to cached home page"]
 ```
 
+Two caches: `sggs-reader-vN-shell` holds the precached entry pages and is
+never trimmed; `sggs-reader-vN-runtime` holds everything visited and keeps
+the newest 100 entries. Keeping them apart is what guarantees the offline
+home fallback still exists after a long browsing session.
+
 ### Reader journey map
 
 ```mermaid
@@ -181,10 +186,13 @@ progress bar). Stored in `localStorage` under `sgs-reader-progress`.
 
 ### Shabad of the Day, heatmap, calendar
 
-- A random full shabad every day (stable all day via a date-keyed cache).
+- A Shabad of the Day — the same Ang for everyone, chosen from the **IST** date
+  (it changes at Indian midnight, not 05:30 when the UTC server day flips),
+  CDN-cached until IST midnight and kept all day in a date-keyed local cache.
 - A GitHub-style 20-week reading-activity heatmap built from visit history.
-- A full Nanakshahi calendar (`/calendar`) with Sangrand markers and
-  Gurpurab links to each event's verified Bani Ang.
+- A full Nanakshahi calendar (`/calendar`) with Sangrand markers and labelled
+  Gurpurab chips (event kind on tablet/desktop, a dot on phones) linking to each
+  event's verified Bani Ang.
 
 ### Learn Gurmukhi (`/learn`)
 
@@ -196,21 +204,44 @@ multiple-choice quiz with score and streak tracking.
 
 - Upcoming Gurpurabs (Nanakshahi) — each card links to that event's **verified
   own Bani** and shows the destination Ang chip.
-- Resume / random Ang, quick-jump slider, 31-Raag index, featured verses.
+- The page reads in the order of the day: **Today** (Hukamnama, Shabad of
+  the Day) → **Your practice** (Nitnem, reading journey, heatmap, Go to Ang —
+  paired side by side on wide screens) → **Explore the Granth** (featured
+  verse, Gurpurabs, Learn, and the **ਤਤਕਰਾ** — a printed-style index of every
+  Raag and major section with its starting Ang).
+- Resume / random Ang and Search Gurbani in the hero.
 
 ### Search, bookmarks, shortcuts, PWA
 
 - `/search` (live BaniDB, Gurmukhi, Roman auto-converted to Gurmukhi, or
   English) with an **offline fallback** over Angs you have already read,
-  plus recent-search shortcuts; `/bookmarks` (tags, print, JSON export/import).
+  plus recent-search shortcuts. "No results" only ever means no match:
+  a BaniDB outage or 12 s timeout switches to the offline index instead; `/bookmarks` (tags, print, JSON export/import).
 - **Hukamnama reminders** — opt-in bell on the Hukamnama card for a once-a-day
   notification (delivered when the app is opened; no account or server).
 - **Device sync** — `/sync` transfers the full backup directly between your
   devices over encrypted WebRTC (manual codes, same WiFi works best).
-- Keyboard shortcuts (press `?`).
+- Keyboard shortcuts (press `?`): `h` Home, `s` Search, `b` Bookmarks,
+  `n` Nitnem, `c` Calendar, `r` a random Ang (Vak), `f` fullscreen,
+  `← / →` previous/next Ang or month.
 - Installable PWA: web manifest, production-only service worker with
-  precached shell, runtime route caching, offline home fallback, and an
-  offline indicator banner.
+  a precached shell cache that is never evicted, a separate size-capped
+  runtime cache (100 entries, failed responses never stored), offline home
+  fallback, and an offline indicator banner.
+
+### Your data stays in your browser
+
+Bookmarks, notes, highlights, progress, preferences and reminder choices
+live only in this browser's `localStorage` — no account, no server copy.
+
+- Slices are written to versioned keys (`sgs-reader-bookmarks__v1`, …) by
+  `lib/persist.ts` with a 500 ms debounce. Data saved before versioning
+  (bare keys) is still read, so long-time readers keep everything.
+- Pending writes are flushed when the tab hides or closes; idle slices are
+  not rewritten, so a just-restored backup is never overwritten on reload.
+- **Back up all** on `/bookmarks` downloads one JSON file; **Restore** writes
+  it back and reloads. Reminder prefs (`sgs-reader-notif-prefs`) are restored
+  under the bare key that `lib/notifications.ts` reads.
 
 ## Technology
 
@@ -340,7 +371,8 @@ sggs-reader/
 │   ├── learn-gurpurab.spec.ts
 │   ├── new-features.spec.ts
 │   ├── more-features.spec.ts
-│   └── sgpc-calendar.spec.ts
+│   ├── sgpc-calendar.spec.ts
+│   └── storage-migration.spec.ts
 ├── .github/workflows/ci.yml        # CI: typecheck → lint → validate:sgpc → Playwright
 ├── eslint.config.mjs               # ESLint (eslint-config-next, zero-error policy)
 ├── next.config.ts                  # Next.js config
@@ -392,7 +424,9 @@ npm run test        # headless Playwright run (Chromium)
 npm run test:ui     # interactive UI mode
 ```
 
-36 tests cover Ang navigation, exact Ang-route validation, canonical verse mapping,
+39 tests cover Ang navigation, exact Ang-route validation, canonical verse mapping,
+storage safety (pre-`__v1` keys still load, backup restore incl. reminder prefs,
+pending writes flushed on reload),
 theme persistence, genuine commentary sources
 and switching, the Learn chart, Gurpurab Ang chips, Hindi/Spanish switching,
 pad-arth display, Nitnem pages, the daily goal tracker, visraam markers,
@@ -415,6 +449,10 @@ localStorage) when present. To publish a new Nanakshahi year:
 
 Set `NEXT_PUBLIC_SGPC_CALENDAR_BASE_URL` to host the JSON remotely instead
 of bundling it.
+
+> **Next release due:** Samvat 559 starts on Chet 1 (≈ 14 March 2027). Until
+> `sgpc-559.json` ships, the calendar falls back to 558 tables and flags it —
+> lunar Gurpurabs will be on the wrong days.
 
 ## Data sources and attribution
 

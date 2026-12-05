@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Keyboard } from "lucide-react";
 import { SHORTCUTS } from "@/lib/shortcuts";
+import { MIN_ANG, MAX_ANG } from "@/lib/ang";
 import { useReaderPrefs } from "./ReaderPrefsProvider";
 
 export default function ShortcutHelp() {
@@ -62,6 +63,16 @@ export default function ShortcutHelp() {
           break;
         case "s":
           router.push("/search");
+          break;
+        case "n":
+          router.push("/nitnem");
+          break;
+        case "c":
+          router.push("/calendar");
+          break;
+        case "r":
+          // A random Ang — the quick "Vak" readers take when opening the Granth.
+          router.push(`/ang/${MIN_ANG + Math.floor(Math.random() * (MAX_ANG - MIN_ANG + 1))}`);
           break;
         case "f":
           if (!document.fullscreenElement) {

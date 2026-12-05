@@ -22,41 +22,21 @@
  * The version string in `CACHE` busts the cache whenever the build changes.
  */
 
-const CACHE = "sggs-reader-v6";
+const CACHE = "sggs-reader-v7";
 const SHELL_CACHE = `${CACHE}-shell`;
+// Separate from the shell so the size cap never evicts precached entry pages.
+const RUNTIME_CACHE = `${CACHE}-runtime`;
 
 /** Entry documents precached on install for instant offline opens. */
 const SHELL_URLS = ["/", "/search", "/bookmarks", "/ang/1", "/learn", "/nitnem", "/calendar"];
 
-/** Maximum number of entries in the runtime HTML cache. Oldest entries are
- *  evicted first (LRU) when the cap is exceeded. */
+/** Max entries in the runtime cache; oldest-inserted are evicted first. */
 const RUNTIME_MAX = 100;
 
-/** Tracks insertion order for LRU eviction (URL → timestamp). Updated on
- *  every `cache.put` to this cache. Keys are evicted from `RUNTIME_MAX` down. */
-const runtimeOrder = [];
-
-/** Evicts the oldest cached entry when the runtime cache exceeds its cap.
- *  Keeps the cache bounded so long sessions don't grow unboundedly. */
 function enforceRuntimeLimit(cache) {
-  return cache.keys().then((keys) => {
-    while (keys.length > RUNTIME_MAX) {
-      const oldest = keys.shift();
-      if (oldest) {
-        cache.delete(oldest);
-        const idx = runtimeOrder.indexOf(oldest);
-        if (idx >= 0) runtimeOrder.splice(idx, 1);
-      }
-    }
-  });
-}
-
-/** Records a cache insertion for LRU tracking. */
-function trackCacheInsertion(url) {
-  runtimeOrder.push(url);
-  while (runtimeOrder.length > RUNTIME_MAX) {
-    runtimeOrder.shift();
-  }
+  return cache.keys().then((keys) =>
+    Promise.all(keys.slice(0, Math.max(0, keys.length - RUNTIME_MAX)).map((k) => cache.delete(k)))
+  );
 }
 
 self.addEventListener("install", (event) => {
@@ -81,7 +61,10 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("sggs-reader-") && key !== SHELL_CACHE)
+            .filter(
+              (key) =>
+                key.startsWith("sggs-reader-") && key !== SHELL_CACHE && key !== RUNTIME_CACHE
+            )
             .map((key) => caches.delete(key))
         )
       )
@@ -95,24 +78,21 @@ self.addEventListener("activate", (event) => {
  * Offline with no cached copy → falls back to the cached home page so the
  * app still opens instead of showing a browser error.
  */
-function cachePutWithLimit(cache, request, response) {
+function cachePutWithLimit(request, response) {
+  if (!response.ok) return Promise.resolve(); // never pin a 404/500 "forever"
   const copy = response.clone();
-  return cache.put(request, copy).then(() => {
-    trackCacheInsertion(request.url);
-    return enforceRuntimeLimit(cache);
-  });
+  return caches
+    .open(RUNTIME_CACHE)
+    .then((cache) => cache.put(request, copy).then(() => enforceRuntimeLimit(cache)));
 }
 
 async function networkFirstWithCache(request) {
-  const cache = await caches.open(SHELL_CACHE);
   try {
     const response = await fetch(request);
-    if (response.ok) await cachePutWithLimit(cache, request, response);
+    await cachePutWithLimit(request, response);
     return response;
   } catch {
-    return (
-      (await cache.match(request)) || (await cache.match("/")) || Response.error()
-    );
+    return (await caches.match(request)) || (await caches.match("/")) || Response.error();
   }
 }
 
@@ -138,7 +118,7 @@ self.addEventListener("fetch", (event) => {
           cached ||
           fetch(request).then((response) => {
             const copy = response.clone();
-            caches.open(SHELL_CACHE).then((cache) => cachePutWithLimit(cache, request, copy));
+            cachePutWithLimit(request, copy);
             return response;
           })
       )
@@ -153,7 +133,7 @@ self.addEventListener("fetch", (event) => {
         const network = fetch(request)
           .then((response) => {
             const copy = response.clone();
-            caches.open(SHELL_CACHE).then((cache) => cachePutWithLimit(cache, request, copy));
+            cachePutWithLimit(request, copy);
             return response;
           })
           .catch(() => cached);
@@ -172,7 +152,7 @@ self.addEventListener("fetch", (event) => {
           .then((response) => {
             if (response.ok) {
               const copy = response.clone();
-              caches.open(SHELL_CACHE).then((cache) => cachePutWithLimit(cache, request, copy));
+              cachePutWithLimit(request, copy);
             }
             return response;
           })

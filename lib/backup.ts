@@ -133,7 +133,9 @@ export function restoreBackup(json: string): number {
     if (typeof slice !== "object" || slice === null) continue;
     try {
       // Write to versioned key for new persist.ts format
-      localStorage.setItem(versionedKey(key), JSON.stringify(slice));
+      // notif-prefs is read unversioned by lib/notifications.ts — keep it bare.
+      const target = key === "sgs-reader-notif-prefs" ? key : versionedKey(key);
+      localStorage.setItem(target, JSON.stringify(slice));
       restored += 1;
     } catch {
       // Quota — keep restoring the remaining slices.
